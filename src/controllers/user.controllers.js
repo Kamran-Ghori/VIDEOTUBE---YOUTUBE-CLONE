@@ -327,7 +327,7 @@ const update_user_profile_image =async_handler(async(req,res)=>{
 
 const get_channel_profile=async_handler(async(req,res)=>{
     const {username}=req.params;
-
+    
     if(!username?.trim()){
         throw new ApiError(400,`username is missing`);
     }
@@ -440,4 +440,4 @@ const get_watch_history=async_handler(async(req,res)=>{
             res.status(200).json(new ApiResponse(200,history.vidoes,"watch history send successfully"))
 })
 
-export  {register_user, login_user,logout_user,Refresh_Access_Token,change_password,get_loggedin_user,update_user_profile,update_user_avatar,update_user_profile_image,get_watch_history};
+export  {register_user, login_user,logout_user,Refresh_Access_Token,change_password,get_loggedin_user,update_user_profile,update_user_avatar,update_user_profile_image,get_channel_profile,get_watch_history};

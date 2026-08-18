@@ -8,16 +8,24 @@ const userSchema = new Schema({
         type:String,
         required:true,
         unique:true,
-        lowercase:true,
         trim:true,
         unique:[true,"USERNAME ALREADY EXIST"],
         index:true,
+        validate: {
+        validator: function (value) {
+          return /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_\-#])[A-Za-z\d@$!%*?&_\-#]+$/.test(
+            value
+          );
+        },
+        message:
+          "Username must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&_-#).",
+      },
     },
     email:{
         type:String,
         required:true,
         unique:[true,"EMAIL ALREADY EXIST"],
-        lowercase:true,
+        match: [/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, "Invalid email format"],
         trim:true,
     },
     fullname:{
