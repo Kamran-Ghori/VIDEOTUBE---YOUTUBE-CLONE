@@ -86,7 +86,6 @@ const login_user =  async_handler(async(req,res)=>{
     const user_exist=await User.findOne({
     $or:[{username:data.username?.trim()},{email:data.email?.trim()}]
 });
-   console.log(user_exist);
     if(!user_exist){
         throw new ApiError(409,"INVALID CREDENTIALS");
     }
@@ -197,7 +196,7 @@ const get_loggedin_user = async_handler(async(req,res)=>{
 const update_user_profile=async_handler(async(req,res)=>{
     const {username,email,fullname}=req.body;
     
-console.log(req.body);
+    
     let updated={};
 
     if(username?.trim() && (username?.trim() !== req.user?.username)){
@@ -213,7 +212,6 @@ console.log(req.body);
         updated.fullname=fullname.trim();
     }
 
-    console.log(updated);
     if(Object.keys(updated).length === 0){
         throw new ApiError(200,"NO CHANGE IN THE FIELDS");
     }
@@ -275,7 +273,6 @@ const update_user_avatar=async_handler(async(req,res)=>{
         await delete_image(new_image.public_id);
         throw new ApiError(404,`CANNOT UPDATE AVATAR`);
     }
-    console.log(`user`,user);
     res.status(200).json(new ApiResponse(200,user,`AVATAR UPDATED SUCCESSFULLY`));
 
 });
@@ -320,7 +317,6 @@ const update_user_profile_image =async_handler(async(req,res)=>{
         await delete_image(new_image.public_id);
         throw new ApiError(404,`CANNOT UPDATE COVER IMAGE`);
     }
-    console.log(`user`,user);
     res.status(200).json(new ApiResponse(200,user,`COVER IMAGE UPDATED SUCCESSFULLY`));
 
 });
@@ -390,7 +386,6 @@ const get_channel_profile=async_handler(async(req,res)=>{
 
 })
 
-
 const get_watch_history=async_handler(async(req,res)=>{
     const history=await User.aggregate([
         {
@@ -435,7 +430,6 @@ const get_watch_history=async_handler(async(req,res)=>{
         }
 
             ])
-            console.log((history));
         
             res.status(200).json(new ApiResponse(200,history.vidoes,"watch history send successfully"))
 })

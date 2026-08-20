@@ -28,6 +28,10 @@ const videoSchema = new Schema({
         type:Number,
         default:0
      },
+     likes:{
+      type:Number,
+      default:0
+     },
      isPublished:{
         type:Boolean,
         default:true
@@ -35,8 +39,19 @@ const videoSchema = new Schema({
      owner:{
         type:Schema.Types.ObjectId,
         ref:"User"
+     },
+     
+      createdAt: { 
+         type:Date,
+         default:Date.now()
+
      }
-},{timestamps : true})
+},)
 
 videoSchema.plugin(mongooseAggregatePaginate);
+
+videoSchema.index({likes:-1 , _id:-1});
+videoSchema.index({views:-1, _id:-1});
+videoSchema.index({createdAt:-1, _id:-1});
+videoSchema.index({createdAt:1 , _id:1});
 export const Video = mongoose.model("Video",videoSchema);

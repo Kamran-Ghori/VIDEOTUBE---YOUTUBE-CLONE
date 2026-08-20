@@ -39,15 +39,14 @@ const extract_id = async(url)=>{
     }
 }
 
-const delete_image = async(public_id)=>{
+const delete_image = async(public_id,type='image')=>{
     try{
-        const response=await cloudinary.uploader.destroy(public_id);
+        const response=await cloudinary.uploader.destroy(public_id,{resource_type:type});
         return response;
     }catch(error){
-        throw new ApiError(404,"IMAGE DELETE FAILED");
+        throw new ApiError(404,"DELETETION FAILED");
     }
 }
-
 
 
 export  {upload_image,delete_image,extract_id};

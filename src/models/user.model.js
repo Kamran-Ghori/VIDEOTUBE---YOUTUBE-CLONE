@@ -11,15 +11,6 @@ const userSchema = new Schema({
         trim:true,
         unique:[true,"USERNAME ALREADY EXIST"],
         index:true,
-        validate: {
-        validator: function (value) {
-          return /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_\-#])[A-Za-z\d@$!%*?&_\-#]+$/.test(
-            value
-          );
-        },
-        message:
-          "Username must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&_-#).",
-      },
     },
     email:{
         type:String,
@@ -49,7 +40,17 @@ const userSchema = new Schema({
     ],
     password:{
         type:String,
-        required:[true, "password is required"]
+        required:[true, "password is required"],
+        validate: {
+        validator: function (value) {
+          return /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_\-#])[A-Za-z\d@$!%*?&_\-#]+$/.test(
+            value
+          );
+        },
+        message:
+          "Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character (@$!%*?&_-#).",
+      },
+
     },
 
     refresh_tokens:{

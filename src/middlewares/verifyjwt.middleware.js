@@ -15,6 +15,8 @@ const verify = async_handler(async(req,res,next)=>{
       throw new ApiError(404,"INVALID ACCESS TOKEN");
     }
     req.user=user;
+
+    
     next();
 })
 export default verify;
