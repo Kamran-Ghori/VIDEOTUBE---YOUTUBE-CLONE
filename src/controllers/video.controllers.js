@@ -8,10 +8,7 @@ import ApiResponse from "../utilis/api_response.js";
 
 const publish_video=async_handler(async(req,res)=>{
     
-    const user=await User.findById(req.user?._id).select("-password -refresh_tokens");
-    if(!user){
-        throw new ApiError(404,"USER NOT FOUND");
-    }
+    const {user_id}=req?.user?._id;
     const {title,description,isPublished}=req.body;
     if (!title?.trim() || !description?.trim()) {
         throw new ApiError(404,"Both title and description are required");
@@ -46,7 +43,7 @@ const publish_video=async_handler(async(req,res)=>{
         title:title,
         description:description,
         isPublished:isPublished,
-        owner:user._id,
+        owner:req.user?._id,
         duration:upload_video?.duration
     })
 
@@ -282,7 +279,7 @@ const getvideos = async_handler(async(req,res)=>{
             throw new ApiError(404,`Enter a valid sort by option`);
     }
 
-    const data=await Video.find(query).sort(sort).limit(limit+1).lean();
+    const data=await Video.find({...query,isPublished:true}).sort(sort).limit(limit+1).lean();
 
     
     const haspage=data.length>limit;
@@ -399,6 +396,8 @@ const decrement_likes=async_handler(async(req,res)=>{
 
 
 })
+
+
 
 
 export {publish_video,get_video_by_id,update_video_details,deleteVideo,update_thumbnail,getvideos,increment_views,increment_likes,decrement_likes};

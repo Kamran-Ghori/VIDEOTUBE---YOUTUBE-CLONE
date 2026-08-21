@@ -1,7 +1,7 @@
 import { Router } from "express";
 import {upload} from "../middlewares/multer.middleware.js"
 import verify from "../middlewares/verifyjwt.middleware.js";
-import { decrement_likes, deleteVideo, get_video_by_id, getvideos, increment_likes, increment_views, publish_video, update_thumbnail, update_video_details } from "../controllers/video.contrillers.js";
+import { decrement_likes, deleteVideo, get_video_by_id, getvideos, increment_likes, increment_views, publish_video, update_thumbnail, update_video_details } from "../controllers/video.controllers.js";
 
 const router=Router();
 router.route("/upload_video").post(verify,upload.fields([{name:"video_file", maxCount:1},{name:"thumbnail",maxCount:1}]),publish_video);

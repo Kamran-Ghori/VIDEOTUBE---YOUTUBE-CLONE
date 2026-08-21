@@ -38,13 +38,13 @@ const videoSchema = new Schema({
      },
      owner:{
         type:Schema.Types.ObjectId,
-        ref:"User"
+        ref:"User",
+        required:[true,"Playlist cannot store duplicate videos"]
      },
      
       createdAt: { 
          type:Date,
          default:Date.now()
-
      }
 },)
 
