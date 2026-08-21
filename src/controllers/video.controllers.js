@@ -194,128 +194,149 @@ const deleteVideo = async_handler(async (req, res) => {
 
 })
 
-const decode_cursor=(object)=>{
-    if(!object )return null;
-    return JSON.parse(Buffer.from(object, "base64").toString("ascii"));
-  
-}
+const encode_cursor = (object) => {
+    if (!object) return null;
+    return Buffer.from(JSON.stringify(object), "utf8").toString("base64");
+};
 
-const encode_cursor=(object)=>{
-    if(!object)return null;
-    return Buffer.from(JSON.stringify(object)).toString("base64");
-}
+const decode_cursor = (cursor) => {
+    if (!cursor) return null;
+    try {
+        return JSON.parse(Buffer.from(cursor, "base64").toString("utf8"));
+    } catch (error) {
+        throw new ApiError(400, "Invalid cursor");
+    }
+};
 
-const getvideos = async_handler(async(req,res)=>{
-    const {sortBy="recent"}=req.query;
-    const limit=parseInt(req.query?.limit,10) || 10;
-    const cursor=decode_cursor(req.query?.cursor);
+const getvideos = async_handler(async (req, res) => {
+    const sortBy = req.query.sortBy || "recent";
+    const requestedLimit = parseInt(req.query.limit, 10) || 10;
+    const limit = Math.min(Math.max(requestedLimit, 1), 50);
+    const receivedCursor = req.query.cursor;
+    let cursor = null;
 
+    if (receivedCursor) {
+        cursor = decode_cursor(receivedCursor);
+        console.log("Decoded cursor:", cursor);
+        
 
-    
-    let query={};
-    let sort={};
+        if (cursor.hasPage === false) {
+            return res.status(200).json(
+                new ApiResponse(
+                    200,
+                    { videos: [], cursor: receivedCursor, hasPage: false },
+                    "No more videos available"
+                )
+            );
+        }
+    }
 
-        switch (sortBy) {
-            case "recent":{
-                sort = { createdAt: -1, _id: -1 };
-                
-            if(cursor!=null && cursor?.createdAt_Recent!=undefined && cursor?.Id!=undefined){
-                query={
-                    $or:[
-                        {createdAt:{$lt:new Date(cursor?.createdAt_Recent)}},
-                        {createdAt:new Date(cursor?.createdAt_Recent),
-                            _id:{$lt:cursor?.Id}
-                        }
+    let query = {};
+    let sort = {};
+
+    switch (sortBy) {
+        case "recent": {
+            sort = { createdAt: -1, _id: -1 };
+            if (cursor && cursor.createdAt !== undefined && cursor._id !== undefined) {
+                query = {
+                    $or: [
+                        { createdAt: { $lt: new Date(cursor.createdAt) } },
+                        { createdAt: new Date(cursor.createdAt), _id: { $lt: cursor._id } }
                     ]
-                }
-            }
-                break;
-            }
-
-        case "oldest":{
-            sort={createdAt:1 , _id:1};
-            if(cursor!=null && cursor?.createdAt_Old!=undefined && cursor?.Id!=undefined){
-                query={
-                    $or:[
-                        {createdAt:{$gt : new Date(cursor?.createdAt_Old)}},
-                        {createdAt:new Date(cursor?.createdAt_Old),
-                            _id:{$gt:cursor?.Id}
-                     }
-                    ]
-                }
-            }
-            break;}
-
-            
-        case "most_liked":{
-            sort={likes:-1, _id:-1};
-            if(cursor!=null && cursor?.likes!=undefined && cursor?.Id!=undefined){
-                query={
-                    $or:[
-                        {likes:{$lt:cursor?.likes }},
-                        {likes:cursor?.likes,
-                            _id:{$lt:cursor?.Id}
-                     }
-                    ]
-                }
+                };
             }
             break;
         }
-
-            case "most_viewed":{
-            sort={views:-1, _id:-1};
-            if(cursor!=null && cursor?.views!=undefined && cursor?.Id!=undefined){
-                query={
-                    $or:[
-                        {views:{$lt:cursor?.views }},
-                        {views:cursor?.views,
-                            _id:{$lt:cursor?.Id}
-                     }
+        case "oldest": {
+            sort = { createdAt: 1, _id: 1 };
+            if (cursor && cursor.createdAt !== undefined && cursor._id !== undefined) {
+                query = {
+                    $or: [
+                        { createdAt: { $gt: new Date(cursor.createdAt) } },
+                        { createdAt: new Date(cursor.createdAt), _id: { $gt: cursor._id } }
                     ]
-                }
+                };
             }
-            break;}
-        default:
-            throw new ApiError(404,`Enter a valid sort by option`);
-    }
-
-    const data=await Video.find({...query,isPublished:true}).sort(sort).limit(limit+1).lean();
-
-    
-    const haspage=data.length>limit;
-    if(haspage)data.pop();
-
-    const lastvideo=data[data.length-1];
-    let new_cursor=null;
-
-    if(haspage && lastvideo){
-        const temp_cursor={Id:lastvideo._id.toString()};
-        switch(sortBy){
-            case "recent":{
-                temp_cursor.createdAt_Recent=lastvideo.createdAt;
-                break;
-            }
-            case "oldest":{
-                temp_cursor.createdAt_Old=lastvideo.createdAt;
-                break;
-                }
-            case "most_liked":{
-                temp_cursor.likes=lastvideo.likes
-                break;
-            }
-            case "most_viewed":{
-                temp_cursor.views=lastvideo.views
-                break;
-            }
+            break;
         }
-    new_cursor=encode_cursor(temp_cursor);
+        case "most_liked": {
+            sort = { likes: -1, _id: -1 };
+            if (cursor && cursor.likes !== undefined && cursor._id !== undefined) {
+                query = {
+                    $or: [
+                        { likes: { $lt: cursor.likes } },
+                        { likes: cursor.likes, _id: { $lt: cursor._id } }
+                    ]
+                };
+            }
+            break;
+        }
+        case "most_viewed": {
+            sort = { views: -1, _id: -1 };
+            if (cursor && cursor.views !== undefined && cursor._id !== undefined) {
+                query = {
+                    $or: [
+                        { views: { $lt: cursor.views } },
+                        { views: cursor.views, _id: { $lt: cursor._id } }
+                    ]
+                };
+            }
+            break;
+        }
+        default: {
+            throw new ApiError(400, "Invalid sortBy option");
+        }
     }
 
+    const videos = await Video.find({ ...query, isPublished: true })
+        .sort(sort)
+        .limit(limit + 1)
+        .lean();
 
+    const hasPage = videos.length > limit;
 
-    res.status(200).json(new ApiResponse(200,{data,new_cursor},`Videos Sent Successfully`));
+    if (hasPage) {
+        videos.pop();
+    }
 
+    if (videos.length === 0) {
+        return res.status(200).json(
+            new ApiResponse(
+                200,
+                { videos: [], cursor: null, hasPage: false },
+                "No videos available"
+            )
+        );
+    }
 
+    const lastVideo = videos[videos.length - 1];
+    let nextCursorObject = { hasPage };
+
+    switch (sortBy) {
+        case "recent":
+        case "oldest":
+            nextCursorObject.createdAt = lastVideo.createdAt;
+            nextCursorObject._id = lastVideo._id;
+            break;
+        case "most_liked":
+            nextCursorObject.likes = lastVideo.likes;
+            nextCursorObject._id = lastVideo._id;
+            break;
+        case "most_viewed":
+            nextCursorObject.views = lastVideo.views;
+            nextCursorObject._id = lastVideo._id;
+            break;
+    }
+
+    const encodedNextCursor = encode_cursor(nextCursorObject);
+
+    return res.status(200).json(
+        new ApiResponse(
+            200,
+            { videos, cursor: encodedNextCursor, hasPage },
+            "Videos sent successfully"
+        )
+    );
 });
 
 const increment_views=async_handler(async(req,res)=>{
@@ -340,7 +361,6 @@ const increment_views=async_handler(async(req,res)=>{
 
     
     res.status(200).json(new ApiResponse(200,response,`Views updated Successfully`));
-
 
 })
 

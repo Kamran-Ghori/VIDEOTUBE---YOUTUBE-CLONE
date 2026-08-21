@@ -20,8 +20,13 @@ app.use(cookie_parser());
 import router_user from "./routes/user.routes.js";
 import router_video from "./routes/video.router.js";
 import router_playlist from "./routes/playlist.routes.js"
+import router_comment from "./routes/comment.route.js"
+
 app.use("/users",router_user);
 
 app.use("/video",router_video);
 
 app.use("/playlist",router_playlist);
+
+app.use("/comment",router_comment);
+

@@ -20,9 +20,21 @@ const comment_schema=new Schema({
         required: [true, "Comment owner is required"],
         type:Schema.Types.ObjectId,
         ref:"User"
+    },
+    likes:{
+        type:Number,
+        default:0
+    },
+    createdAt:{
+        type:Date,
+        default: Date.now
     }
-    
-},{timestamps:true})
+
+})
+
+comment_schema.index({likes:-1, _id:-1});
+comment_schema.index({createdAt:-1 , _id:-1});
+comment_schema.index({createdAt:1,_id:1});
 
 comment_schema.plugin(mongooseAggregatePaginate);
 export const Comment=mongoose.model("Comment",comment_schema);
