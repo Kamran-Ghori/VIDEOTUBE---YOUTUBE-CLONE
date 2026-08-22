@@ -2,13 +2,15 @@ import mongoose, { Schema } from "mongoose";
 import { User } from "./user.model.js";
 
 const subscription_schema = mongoose.Schema({
-    subscribers:[{
+    subscribers:{
         type:Schema.Types.ObjectId,
-        ref:User
-    }
-    ],
+        ref:User,
+        required:true
+    },
     channel:{
-        type:String,
+        
+        type:Schema.Types.ObjectId,
+        ref:User,
         required:true
     }
 },{timestamps:true})

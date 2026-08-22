@@ -5,5 +5,5 @@ import verify from "../middlewares/verifyjwt.middleware.js";
 const router=Router();
 router.route("/get_subscriber/:channel_id").get(getUserChannelSubscribers);
 router.route("/get_subscribed_channels").get(verify,getSubscribedChannels);
-router.route("/toggle_route/:channel_id").post(verify,toggleSubscription);
+router.route("/toggle_subscription/:channel_id").post(verify,toggleSubscription);
 export default router;

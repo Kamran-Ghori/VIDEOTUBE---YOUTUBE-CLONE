@@ -217,7 +217,6 @@ const getvideos = async_handler(async (req, res) => {
 
     if (receivedCursor) {
         cursor = decode_cursor(receivedCursor);
-        console.log("Decoded cursor:", cursor);
         
 
         if (cursor.hasPage === false) {

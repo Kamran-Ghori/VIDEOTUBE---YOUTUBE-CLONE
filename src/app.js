@@ -24,6 +24,8 @@ import router_comment from "./routes/comment.route.js"
 import router_subscription from "./routes/subscription.route.js"
 import router_tweet from "./routes/tweet.route.js"
 import router_likes from "./routes/like.route.js"
+import router_dashboard from "./routes/dashboard.route.js"
+import router_health from "./routes/health.route.js";
 
 app.use("/users",router_user);
 
@@ -38,4 +40,9 @@ app.use("/subscription",router_subscription);
 app.use("/tweet",router_tweet);
 
 app.use("/likes",router_likes);
+
+app.use("/dashboard",router_dashboard);
+
+app.use("/health",router_health);
+
 

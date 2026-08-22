@@ -250,7 +250,6 @@ await session.commitTransaction();
 )
 
 const video_likes_by_user=async_handler(async(req,res)=>{
-    console.log(req.user._id);
     const videos=await Like.aggregate([
         {
             $match:{

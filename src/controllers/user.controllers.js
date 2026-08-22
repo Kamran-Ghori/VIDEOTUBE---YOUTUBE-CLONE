@@ -5,6 +5,7 @@ import ApiResponse from "../utilis/api_response.js";
 import {upload_image,delete_image, extract_id} from "../utilis/cloudinary.js";
 import  jwt  from "jsonwebtoken";
 import mongoose from "mongoose";
+import { Video } from "../models/video.model.js";
 
 
 const register_user = async_handler(async (req,res)=>{
@@ -96,7 +97,6 @@ const login_user =  async_handler(async(req,res)=>{
     }
 
 
-
     const AT=await user_exist.generate_access_token();
     const RAT=await user_exist.generate_refresh_token();
 
@@ -114,7 +114,7 @@ const login_user =  async_handler(async(req,res)=>{
         sameSite:"strict"
     });
 
-      const response=await User.findById(user_exist._id).select("-password -refesh_tokens");
+      const response=await User.findById(user_exist._id).select("-password -refresh_tokens");
    if(!response){
     throw new ApiError(404,"USER CREATION FAILED");
    }
@@ -434,4 +434,27 @@ const get_watch_history=async_handler(async(req,res)=>{
             res.status(200).json(new ApiResponse(200,history.vidoes,"watch history send successfully"))
 })
 
-export  {register_user, login_user,logout_user,Refresh_Access_Token,change_password,get_loggedin_user,update_user_profile,update_user_avatar,update_user_profile_image,get_channel_profile,get_watch_history};
+const add_video_to_history=async_handler(async(req,res)=>{
+    const {video_id}=req.params;
+    if(!video_id || !video_id.trim()){
+        throw new ApiError(404,`Enter video id`);
+    }
+    const video=await Video.findById(video_id);
+    if(!video){
+        throw new ApiError(404,`Video not found`);
+    }
+    const response=await User.findByIdAndUpdate(req.user?._id,
+        {
+            $push:{
+                watch_history:video?._id
+            }
+        }
+    )
+    if(!response){
+        throw new ApiError(404,`Cannot Add video to watch history`);
+    }
+    
+            res.status(200).json(new ApiResponse(200,{},"watch history updated successfully"))
+})
+
+export  {register_user, login_user,logout_user,Refresh_Access_Token,change_password,get_loggedin_user,update_user_profile,update_user_avatar,update_user_profile_image,get_channel_profile,get_watch_history,add_video_to_history};

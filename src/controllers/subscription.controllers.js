@@ -27,6 +27,8 @@ const toggleSubscription = async_handler(async(req,res)=>{
             subscribers:new mongoose.Types.ObjectId(req.user?._id)
         }
     )
+    
+    
 
     if(find_subscription){
         const response=await Subscription.findByIdAndDelete(find_subscription._id);
@@ -66,7 +68,7 @@ const getUserChannelSubscribers=async_handler(async(req,res)=>{
         throw new ApiError(404, `Cannot get Subscribers`)
     }
 
-    res.status(200).json(new ApiResponse(200,{response},`Subscribers Fetched Successfully`));
+    res.status(200).json(new ApiResponse(200,response,`Subscribers Fetched Successfully`));
 })
 
 
@@ -81,7 +83,7 @@ const getSubscribedChannels=async_handler(async(req,res)=>{
         throw new ApiError(404, `Cannot get the channel list`)
     }
 
-    res.status(200).json(new ApiResponse(200,{response},`Subscribed Channels Fetched Successfully`));
+    res.status(200).json(new ApiResponse(200,response,`Subscribed Channels Fetched Successfully`));
 })
 
 

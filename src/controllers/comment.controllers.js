@@ -28,8 +28,7 @@ const get_videos_comment = async_handler(async (req, res) => {
 
     if (receivedCursor) {
         cursor = decode_cursor(receivedCursor);
-        console.log("Decoded cursor:", cursor);
-
+       
         if (cursor.hasPage === false) {
             return res.status(200).json(
                 new ApiResponse(
@@ -90,10 +89,8 @@ const get_videos_comment = async_handler(async (req, res) => {
   if (data.length === 0) {
     throw new ApiError(404, "Video not found");
 }
-console.log(data);
     const comments=(Object.values(data[0].comments));
-console.log(comments);
-    const hasPage = comments.length > limit;
+ const hasPage = comments.length > limit;
 
     if (hasPage) {
         comments.pop();
@@ -127,7 +124,6 @@ console.log(comments);
         }
     }
 
-    console.log(`sending cursor`,nextCursorObject);
     const encodedNextCursor = encode_cursor(nextCursorObject);
 
     return res.status(200).json(
