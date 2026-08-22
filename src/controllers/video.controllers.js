@@ -364,60 +364,24 @@ const increment_views=async_handler(async(req,res)=>{
 
 })
 
-const increment_likes=async_handler(async(req,res)=>{
-     const {video_id}=req.params;
-    if(video_id?.trim() === ""){
-        throw new ApiError(404,`Enter video ID`)
-    }
-    const response=await Video.findByIdAndUpdate(video_id,
-        {
-            $inc:{
-                likes:1
-            }
-        },
-        {
-            new:true,
-            runvalidator:true
-        }
-    )
-    if(!response){
-             throw new ApiError(404,`Fail to increment the likes`);
+const get_number_likes = async_handler(async(req,res)=>{
+    const {video_id} = req.params;
+ if(!video_id || !video_id.trim()){
+        throw new ApiError(404,`video id is required`);
     }
 
+    const response=await Video.findById(video_id);
+       if(!response){
+        throw new ApiError(404,`video Likes Failed To Fetched`);
+    }
+
+    res.status(200).json(new ApiResponse(200,response.likes,`Video Likes Fetched Successfully`));
     
-    res.status(200).json(new ApiResponse(200,response,`likes updated Successfully`));
 
-
-})
-
-
-const decrement_likes=async_handler(async(req,res)=>{
-     const {video_id}=req.params;
-    if(video_id?.trim() === ""){
-        throw new ApiError(404,`Enter video ID`)
-    }
-    const response=await Video.findByIdAndUpdate(video_id,
-        {
-            $inc:{
-                likes:-1
-            }
-        },
-        {
-            new:true,
-            runvalidator:true
-        }
-    )
-    if(!response){
-             throw new ApiError(404,`Fail to decrement the likes`);
-    }
-
-    
-    res.status(200).json(new ApiResponse(200,response,`likes updated Successfully`));
-
-
-})
+ })
 
 
 
 
-export {publish_video,get_video_by_id,update_video_details,deleteVideo,update_thumbnail,getvideos,increment_views,increment_likes,decrement_likes};
+
+export {publish_video,get_video_by_id,update_video_details,deleteVideo,update_thumbnail,getvideos,increment_views,get_number_likes};

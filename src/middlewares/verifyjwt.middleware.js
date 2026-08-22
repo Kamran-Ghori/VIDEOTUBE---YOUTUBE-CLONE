@@ -3,7 +3,6 @@ import async_handler from "../utilis/async_handler.js";
 import ApiError from "../utilis/api_error.js";
 import { User } from "../models/user.model.js";
 
-
 const verify = async_handler(async(req,res,next)=>{
     const token=req.cookies?.Access_Token || req.header("Authorization")?.replace("Bearer ", "");
     if(!token){

@@ -40,7 +40,6 @@ const get_videos_comment = async_handler(async (req, res) => {
             );
         }
     }
-console.log(cursor);
     let query = {};
     let sort = {};
 
@@ -224,55 +223,20 @@ const delete_comment=async_handler(async(req,res)=>{
 
 })
 
-const increment_likes=async_handler(async(req,res)=>{
-     const {comment_id}=req.params;
-    if(comment_id?.trim() === ""){
-        throw new ApiError(404,`Enter comment ID`)
-    }
-    const response=await Comment.findByIdAndUpdate(comment_id,
-        {
-            $inc:{
-                likes:1
-            }
-        },
-        {
-            new:true,
-            runvalidator:true
-        }
-    )
-    if(!response){
-             throw new ApiError(404,`Fail to increment the likes`);
+const get_number_likes = async_handler(async(req,res)=>{
+    const {comment_id} = req.params;
+ if(!comment_id || !comment_id.trim()){
+        throw new ApiError(404,`Comment id is required`);
     }
 
+    const response=await Comment.findById(comment_id);
+       if(!response){
+        throw new ApiError(404,`Comments Likes Failed To Fetched`);
+    }
+
+    res.status(200).json(new ApiResponse(200,response.likes,`Comment Likes Fetched Successfully`));
     
-    res.status(200).json(new ApiResponse(200,response,`likes updated Successfully`));
 
+ })
 
-})
-
-const decrement_likes=async_handler(async(req,res)=>{
-     const {comment_id}=req.params;
-    if(comment_id?.trim() === ""){
-        throw new ApiError(404,`Enter comment ID`)
-    }
-    const response=await Comment.findByIdAndUpdate(comment_id,
-        {
-            $inc:{
-                likes:-1
-            }
-        },
-        {
-            new:true,
-            runvalidator:true
-        }
-    )
-    if(!response){
-             throw new ApiError(404,`Fail to decrement the likes`);
-    }
-
-    
-    res.status(200).json(new ApiResponse(200,response,`likes updated Successfully`));
-})
-
-
-export{add_comment,get_videos_comment,update_comment,delete_comment,increment_likes,decrement_likes}
+export{add_comment,get_videos_comment,update_comment,delete_comment,get_number_likes}

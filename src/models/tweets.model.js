@@ -1,7 +1,5 @@
 import mongoose, {Schema} from "mongoose";
 import { Video } from "./video.model.js";
-import { User } from "./user.model.js";
-
 import mongooseAggregatePaginate from "mongoose-aggregate-paginate-v2"
 
 const tweets_schema=new Schema({
@@ -11,9 +9,14 @@ const tweets_schema=new Schema({
       required: [true, "Tweet owner is required"],
     },
     content:{
-       required: [true, "Tweet content cannot be empty"],
+      type:String,
+      required: [true, "Tweet content cannot be empty"],
       maxlength: [280, "Tweet cannot exceed 280 characters"],
       trim: true,
+    },
+    likes:{
+      type:Number,
+      default:0
     }
 
 },{timestamps:true});

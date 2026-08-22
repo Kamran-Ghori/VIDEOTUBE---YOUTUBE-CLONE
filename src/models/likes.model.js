@@ -2,7 +2,7 @@ import mongoose, {Schema} from "mongoose";
 import { Video } from "./video.model.js";
 import { User } from "./user.model.js";
 import { Comment } from "./comment.model.js";
-import { Tweet } from "./tweets.mode.js";
+import { Tweet } from "./tweets.model.js";
 
 import mongooseAggregatePaginate from "mongoose-aggregate-paginate-v2"
 
@@ -24,14 +24,13 @@ const like_schema=new Schema({
     ref:"Tweet"
    }
 },{timestamps:true});
-like_schema.pre(`validate`,function(next){
+like_schema.pre(`validate`,function(){
  const targets = [this.video, this.comment, this.tweet].filter(Boolean);
  if(targets.length==0){
   this.invalidate("","A user must like to a video,comment or a tweet");
  }else if(targets.length>1){
   this.invalidate("","A user can only like to a single video,comment or a tweet");
  }
- next();
 })
 
 like_schema.index({likedby:1,video:1},{unique:true,partialFilterExpression:{video:{$exists:true}}});

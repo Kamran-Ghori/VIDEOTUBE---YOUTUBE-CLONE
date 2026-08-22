@@ -1,5 +1,5 @@
 import mongoose, { Schema } from "mongoose";
-import { User } from "./user.model";
+import { User } from "./user.model.js";
 
 const subscription_schema = mongoose.Schema({
     subscribers:[{
@@ -13,4 +13,4 @@ const subscription_schema = mongoose.Schema({
     }
 },{timestamps:true})
 
-export default Subscription=mongoose.model('Subscription',subscription_schema);
+export const Subscription=mongoose.model('Subscription',subscription_schema);
