@@ -6,13 +6,16 @@ import { User } from "../models/user.model.js";
 const verify = async_handler(async(req,res,next)=>{
     const token=req.cookies?.Access_Token || req.header("Authorization")?.replace("Bearer ", "");
     if(!token){
-        throw new ApiError(404,"ACCESS TOEKN MISSING");
+      throw new ApiError(401,"Access token is required.");
     }
-    const token_data= await jwt.verify(token,process.env.ACCESS_TOKEN_SECRET);
+    if (!process.env.ACCESS_TOKEN_SECRET) {
+      throw new ApiError(500, "Authentication is not configured.");
+    }
+    const token_data= jwt.verify(token,process.env.ACCESS_TOKEN_SECRET);
     
     const user=await User.findById(token_data._id);
     if(!user){
-      throw new ApiError(404,"INVALID ACCESS TOKEN");
+      throw new ApiError(401,"Invalid or expired access token.");
     }
     req.user=user;
 

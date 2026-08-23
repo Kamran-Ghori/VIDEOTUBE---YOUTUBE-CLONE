@@ -4,6 +4,7 @@ import async_handler from '../utilis/async_handler.js'
 import ApiResponse from '../utilis/api_response.js'
 import mongoose from 'mongoose';
 import { Video } from "../models/video.model.js";
+import { get_body, require_object_id } from "../utilis/validation.js";
 const decode_cursor = (object) => {
     if (!object) return null;
     try {
@@ -20,6 +21,7 @@ const encode_cursor = (object) => {
 
 const get_videos_comment = async_handler(async (req, res) => {
     const { video_id } = req.params;
+    require_object_id(video_id, "video ID");
     const sortBy = req.query.sortBy || "recent";
     const requestedLimit = parseInt(req.query.limit, 10) || 5;
     const limit = Math.min(Math.max(requestedLimit, 1), 50);
@@ -137,10 +139,8 @@ const get_videos_comment = async_handler(async (req, res) => {
 
 const add_comment=async_handler(async(req,res)=>{
     const {video_id}= req.params;
-    if(!video_id || !video_id.trim()){
-        throw new ApiError(400, "Video ID is required");
-    }
-    const {content}=req.body;
+    require_object_id(video_id, "video ID");
+    const {content}=get_body(req);
     if (!content || !content.trim()) {
         throw new ApiError(400, "Content cannot be empty");
     }
@@ -167,10 +167,8 @@ const add_comment=async_handler(async(req,res)=>{
 
 const update_comment=async_handler(async(req,res)=>{
     const {comment_id }= req.params;
-    if(!comment_id){
-        throw new ApiError(404,`Enter a comment id`);
-    }
-    const {content}=req.body;
+    require_object_id(comment_id, "comment ID");
+    const {content}=get_body(req);
     if(!content || !content?.trim()){
         
         throw new ApiError(404,`content is missing`);
@@ -201,9 +199,7 @@ const update_comment=async_handler(async(req,res)=>{
 
 const delete_comment=async_handler(async(req,res)=>{
     const {comment_id}=req.params;
-      if(!comment_id){
-        throw new ApiError(404,`Enter a comment id`);
-    }
+        require_object_id(comment_id, "comment ID");
     const response=await Comment.findOneAndDelete(
         {
              _id:new mongoose.Types.ObjectId(comment_id),
@@ -221,9 +217,7 @@ const delete_comment=async_handler(async(req,res)=>{
 
 const get_number_likes = async_handler(async(req,res)=>{
     const {comment_id} = req.params;
- if(!comment_id || !comment_id.trim()){
-        throw new ApiError(404,`Comment id is required`);
-    }
+    require_object_id(comment_id, "comment ID");
 
     const response=await Comment.findById(comment_id);
        if(!response){

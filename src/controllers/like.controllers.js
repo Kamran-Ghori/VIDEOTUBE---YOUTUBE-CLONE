@@ -7,13 +7,13 @@ import { Video } from "../models/video.model.js";
 import { Comment } from "../models/comment.model.js";
 
 import { Tweet } from "../models/tweets.model.js";
+import { require_authenticated_user, require_object_id } from "../utilis/validation.js";
 
 
 const toggle_video_likes=async_handler(async(req,res)=>{
     const {video_id}=req.params;
-    if(!video_id || !video_id.trim()){
-        throw new ApiError(404,`Provide a Video ID`);
-    }
+    require_object_id(video_id, "video ID");
+    require_authenticated_user(req);
     const session=await mongoose.startSession();
     try {
 
@@ -81,7 +81,7 @@ await session.commitTransaction();
 
 
     } catch (error) {
-        await session.abortTransaction();
+        if (session.inTransaction()) await session.abortTransaction();
         throw error;
     }finally{
         await session.endSession();
@@ -93,9 +93,8 @@ await session.commitTransaction();
 const toggle_comment_likes=async_handler(async(req,res)=>{
     const {comment_id}=req.params;
     
-    if(!comment_id || !comment_id.trim()){
-        throw new ApiError(404,`Provide a Video ID`);
-    }
+    require_object_id(comment_id, "comment ID");
+    require_authenticated_user(req);
     const session=await mongoose.startSession();
     try {
         await session.startTransaction();
@@ -160,7 +159,7 @@ await session.commitTransaction();
 
 }
     } catch (error) {
-        await session.abortTransaction();
+        if (session.inTransaction()) await session.abortTransaction();
         throw error;
     }finally{
         await session.endSession();
@@ -172,9 +171,8 @@ await session.commitTransaction();
 const toggle_tweet_likes=async_handler(async(req,res)=>{
     const {tweet_id}=req.params;
     
-    if(!tweet_id || !tweet_id.trim()){
-        throw new ApiError(404,`Provide a tweet ID`);
-    }
+    require_object_id(tweet_id, "tweet ID");
+    require_authenticated_user(req);
     const session=await mongoose.startSession();
     try {
         await session.startTransaction();
@@ -240,7 +238,7 @@ await session.commitTransaction();
 
 }
     } catch (error) {
-        await session.abortTransaction();
+        if (session.inTransaction()) await session.abortTransaction();
         throw error;
     }finally{
         await session.endSession();
@@ -250,6 +248,7 @@ await session.commitTransaction();
 )
 
 const video_likes_by_user=async_handler(async(req,res)=>{
+    require_authenticated_user(req);
     const videos=await Like.aggregate([
         {
             $match:{

@@ -5,56 +5,57 @@ import { User } from "../models/user.model.js";
 import { upload_image,delete_image, extract_id } from "../utilis/cloudinary.js";
 import ApiError from "../utilis/api_error.js";
 import ApiResponse from "../utilis/api_response.js";
+import { require_authenticated_user } from "../utilis/validation.js";
 
 const publish_video=async_handler(async(req,res)=>{
-    
-    const {user_id}=req?.user?._id;
-    const {title,description,isPublished}=req.body;
-    if (!title?.trim() || !description?.trim()) {
-        throw new ApiError(404,"Both title and description are required");
+    const {title,description,isPublished}=req.body || {};
+    const files = req.files || {};
+    const video = files.video_file?.[0]?.path;
+    const thumbnail = files.thumbnail?.[0]?.path;
+    const clean_title = typeof title === "string" ? title.trim() : "";
+    const clean_description = typeof description === "string" ? description.trim() : "";
+
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401,"Your session is invalid or has expired.");
+    if (!clean_title || !clean_description) throw new ApiError(400,"Title and description are required.");
+    if (!video || !thumbnail) throw new ApiError(400,"A video file and thumbnail are required.");
+
+    let upload_video;
+    let upload_thumbnail;
+    const session = await mongoose.startSession();
+    try {
+        await session.startTransaction();
+        upload_video = await upload_image(video);
+        if (!upload_video) throw new ApiError(502,"The video could not be uploaded.");
+        upload_thumbnail = await upload_image(thumbnail);
+        if (!upload_thumbnail) throw new ApiError(502,"The thumbnail could not be uploaded.");
+
+        const [video_document] = await Video.create([{
+            video_file:upload_video.secure_url,
+            thumbnail:upload_thumbnail.secure_url,
+            title:clean_title,
+            description:clean_description,
+            isPublished:typeof isPublished === "boolean" ? isPublished : true,
+            owner:req.user._id,
+            duration:upload_video.duration
+        }], {session});
+
+        await session.commitTransaction();
+        res.status(201).json(new ApiResponse(201,video_document,"Video published successfully."));
+    } catch (error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        if (upload_video?.public_id) await delete_image(upload_video.public_id,"video").catch(() => {});
+        if (upload_thumbnail?.public_id) await delete_image(upload_thumbnail.public_id).catch(() => {});
+        throw error;
+    } finally {
+        await session.endSession();
     }
-
-    const video=req.files.video_file?.[0]?.path;
-    if(!video){
-          throw new ApiError(404,"video not found");   
-    }
-    const thumbnail=req.files.thumbnail?.[0]?.path;
-
-    if(!thumbnail){
-          throw new ApiError(404,"thumbnail not found");   
-    }
-
-    const upload_video=await upload_image(video);
-     if(!upload_video){
-        throw new ApiError(404,"CLOUDINARY VIDEO UPLOAD FAILED");
-    }
-
-    const upload_thumbnail=await upload_image(thumbnail);
-
-     if(!upload_thumbnail){
-        await delete_image(upload_video.public_id);
-        throw new ApiError(404,"CLOUDINARY VIDEO UPLOAD FAILED");
-    }
-
-
-  const video_document=  await Video.create({
-        video_file:upload_video?.url,
-        thumbnail:upload_thumbnail?.url,
-        title:title,
-        description:description,
-        isPublished:isPublished,
-        owner:req.user?._id,
-        duration:upload_video?.duration
-    })
-
-    res.status(200).json(new ApiResponse(200,video_document,`video uploaded successfully`));
 })
 
 const get_video_by_id = async_handler(async(req,res)=>{
     const {video_id}=req.params;
 
-    if(video_id?.trim() === ""){
-        throw new ApiError(404,`Enter the video id`);
+    if(!video_id?.trim() || !mongoose.isValidObjectId(video_id)){
+        throw new ApiError(400,"Please provide a valid video ID.");
         }
 
     const video=await Video.aggregate([
@@ -65,8 +66,8 @@ const get_video_by_id = async_handler(async(req,res)=>{
         },
     ])
 
-    if(!video?.length == 0){
-        throw new ApiError(404,`video not found`);
+    if(video?.length === 0){
+        throw new ApiError(404,"Video not found.");
     }
    
 
@@ -77,15 +78,16 @@ const update_video_details = async_handler(async(req,res)=>{
     
 
     const {video_id}=req.params;
-    if(!video_id?.trim()){
-         throw new ApiError(404,`Enter the video id`);
+    require_authenticated_user(req);
+        if(!video_id?.trim() || !mongoose.isValidObjectId(video_id)){
+            throw new ApiError(400,"Please provide a valid video ID.");
     }
 
     
 
-    const {title,description,isPublished}=req.body;
-    if (!title?.trim() || !description?.trim()) {
-        throw new ApiError(404,"Both title and description are required");
+    const {title,description,isPublished}=req.body || {};
+    if (typeof title !== "string" || !title.trim() || typeof description !== "string" || !description.trim()) {
+        throw new ApiError(400,"Title and description are required.");
     }
 
     const updated_video=await Video.findOneAndUpdate(
@@ -96,8 +98,8 @@ const update_video_details = async_handler(async(req,res)=>{
 
         {
             $set: {  
-                title:title,
-                description:description,
+                title:title.trim(),
+                description:description.trim(),
                 isPublished:isPublished,
             }
             
@@ -109,19 +111,22 @@ const update_video_details = async_handler(async(req,res)=>{
         }
     );
 
-res.status(200).json(new ApiResponse(100,updated_video,`video updated successfully`));
+    if (!updated_video) throw new ApiError(404,"Video not found or you do not own it.");
+
+res.status(200).json(new ApiResponse(200,updated_video,"Video details updated successfully."));
 })
 
 const update_thumbnail=async_handler(async(req,res)=>{
     
     const {video_id}=req.params;
+    require_authenticated_user(req);
 
-    if(!video_id?.trim()){
-         throw new ApiError(404,`Enter the video id`);
+        if(!video_id?.trim() || !mongoose.isValidObjectId(video_id)){
+            throw new ApiError(400,"Please provide a valid video ID.");
     }
 
-    if(!req.file){
-        throw new ApiError(404,`Thumbnail is required`);
+    if(!req.file?.path){
+        throw new ApiError(400,"A thumbnail is required.");
     }
     
     const video=await Video.findOne(
@@ -133,26 +138,30 @@ const update_thumbnail=async_handler(async(req,res)=>{
     if(!video){
         throw new ApiError(404,`No video found`);
     }
+    const old_thumbnail_url = video.thumbnail;
     
-    const upload_thumbnail=await upload_image(req.file?.path);
+    const upload_thumbnail=await upload_image(req.file.path);
 
     if(!upload_thumbnail){
-        throw new ApiError(404,`Cloudinary upload fail`);
+        throw new ApiError(502,"The thumbnail could not be uploaded.");
     }
+    const session = await mongoose.startSession();
+    try {
+        await session.startTransaction();
+        video.thumbnail=upload_thumbnail.secure_url;
+        await video.save({validateBeforeSave:false, session});
+        await session.commitTransaction();
 
-    const path=await extract_id(video?.thumbnail);
-
-    const delete_thumbnail=await delete_image(path);
-    
-     if( delete_thumbnail.result!=='ok'){
-        throw new ApiError(500,`Cloudinary deletion failed`);
-     }
-     
-     video.thumbnail=upload_thumbnail.url;
-     
-    await video.save({validateBeforeSave:false});
-
-    res.status(200).json(new ApiResponse(200,video,`Video thumbnail changed successfully`));
+        const old_thumbnail_id=await extract_id(old_thumbnail_url);
+        if (old_thumbnail_id) await delete_image(old_thumbnail_id).catch(() => {});
+        res.status(200).json(new ApiResponse(200,video,"Video thumbnail updated successfully."));
+    } catch (error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        await delete_image(upload_thumbnail.public_id).catch(() => {});
+        throw error;
+    } finally {
+        await session.endSession();
+    }
 
 
     
@@ -160,8 +169,9 @@ const update_thumbnail=async_handler(async(req,res)=>{
 
 const deleteVideo = async_handler(async (req, res) => {
     const { video_id } = req.params;
-     if(!video_id?.trim()){
-         throw new ApiError(404,`Enter the video id`);
+    require_authenticated_user(req);
+     if(!video_id?.trim() || !mongoose.isValidObjectId(video_id)){
+         throw new ApiError(400,"Please provide a valid video ID.");
     }
 
     const video=await Video.findOne({
@@ -177,20 +187,15 @@ const deleteVideo = async_handler(async (req, res) => {
     const thumbnail_public=await extract_id(video?.thumbnail);
 
 
-     const delete_video=await delete_image(video_public,"video");
-     const delete_thumbnail=await delete_image(thumbnail_public);
+    const response=await Video.deleteOne({ _id: video._id, owner:req.user._id });
+    if(response.deletedCount !== 1) throw new ApiError(404,"Video could not be deleted.");
 
-
-     if(delete_video.result !=='ok' || delete_thumbnail.result!=='ok'){
-        throw new ApiError(500,`Cloudinary deletion failed`);
-     }
-
-     const response=await Video.deleteOne({ _id: video_id });
-
-    if(!response){
-        throw new ApiError(404,`No video found`);
+    const delete_video=video_public ? await delete_image(video_public,"video") : null;
+    const delete_thumbnail=thumbnail_public ? await delete_image(thumbnail_public) : null;
+    if((delete_video && delete_video.result !== "ok") || (delete_thumbnail && delete_thumbnail.result !== "ok")) {
+        throw new ApiError(502,"The video was deleted, but one or more Cloudinary files could not be removed.");
     }
-        res.status(200).json(new ApiResponse(200,{response},`Video Deleted Successfully`));
+    res.status(200).json(new ApiResponse(200,{deletedCount:response.deletedCount},"Video deleted successfully."));
 
 })
 
@@ -340,8 +345,8 @@ const getvideos = async_handler(async (req, res) => {
 
 const increment_views=async_handler(async(req,res)=>{
     const {video_id}=req.params;
-    if(video_id?.trim() === ""){
-        throw new ApiError(404,`Enter video ID`)
+    if(!video_id?.trim() || !mongoose.isValidObjectId(video_id)){
+        throw new ApiError(400,"Please provide a valid video ID.");
     }
     const response=await Video.findByIdAndUpdate(video_id,
         {
@@ -365,13 +370,13 @@ const increment_views=async_handler(async(req,res)=>{
 
 const get_number_likes = async_handler(async(req,res)=>{
     const {video_id} = req.params;
- if(!video_id || !video_id.trim()){
-        throw new ApiError(404,`video id is required`);
+ if(!video_id || !video_id.trim() || !mongoose.isValidObjectId(video_id)){
+     throw new ApiError(400,"Please provide a valid video ID.");
     }
 
     const response=await Video.findById(video_id);
        if(!response){
-        throw new ApiError(404,`video Likes Failed To Fetched`);
+        throw new ApiError(404,"Video likes could not be retrieved.");
     }
 
     res.status(200).json(new ApiResponse(200,response.likes,`Video Likes Fetched Successfully`));

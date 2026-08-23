@@ -4,9 +4,11 @@ import { User } from "../models/user.model.js";
 import ApiError from "../utilis/api_error.js";
 import ApiResponse from "../utilis/api_response.js";
 import mongoose from "mongoose";
+import { get_body, require_authenticated_user, require_object_id } from "../utilis/validation.js";
 
 const createTweet=async_handler(async(req,res)=>{
-    const {content}=req.body;
+    require_authenticated_user(req);
+    const {content}=get_body(req);
 
     if(!content || !content.trim()){
         throw new ApiError(404,`Content is required`);
@@ -58,16 +60,13 @@ const get_user_tweet=async_handler(async(req,res)=>{
 
 const update_tweet=async_handler(async(req,res)=>{
     const {tweet_id} = req.params;
-     const {content}=req.body;
+    require_object_id(tweet_id, "tweet ID");
+    const {content}=get_body(req);
 
     if(!content || !content.trim()){
         throw new ApiError(404,`Content is required`);
     }
     
-    if(!tweet_id || !tweet_id.trim()){
-        throw new ApiError(404,`tweet id is required`);
-    }
-
     const response=await Tweet.findOneAndUpdate(
         {
                 _id:new mongoose.Types.ObjectId(tweet_id),
@@ -95,10 +94,7 @@ const update_tweet=async_handler(async(req,res)=>{
 
 const delete_tweet=async_handler(async(req,res)=>{
     const {tweet_id} = req.params;
-
-    if(!tweet_id || !tweet_id.trim()){
-        throw new ApiError(404,`tweet id is required`);
-    }
+    require_object_id(tweet_id, "tweet ID");
 
     const response=await Tweet.findOneAndDelete(
         {
@@ -118,9 +114,7 @@ const delete_tweet=async_handler(async(req,res)=>{
 
 const get_number_likes = async_handler(async(req,res)=>{
     const {tweet_id} = req.params;
- if(!tweet_id || !tweet_id.trim()){
-        throw new ApiError(404,`tweet id is required`);
-    }
+    require_object_id(tweet_id, "tweet ID");
 
     const response=await Tweet.findById(tweet_id);
        if(!response){

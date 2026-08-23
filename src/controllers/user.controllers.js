@@ -2,98 +2,109 @@ import async_handler from "../utilis/async_handler.js";
 import { User } from "../models/user.model.js";
 import ApiError from "../utilis/api_error.js";
 import ApiResponse from "../utilis/api_response.js";
-import {upload_image,delete_image, extract_id} from "../utilis/cloudinary.js";
+import {upload_image,delete_image, extract_id,remove_local_file} from "../utilis/cloudinary.js";
 import  jwt  from "jsonwebtoken";
 import mongoose from "mongoose";
 import { Video } from "../models/video.model.js";
 
+const is_non_empty_string = (value) => typeof value === "string" && value.trim().length > 0;
+const email_pattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 
 const register_user = async_handler(async (req,res)=>{
+    const data = req.body || {};
+    const image = req.files || {};
+    const avatar_local_path = image.avatar?.[0]?.path;
+    const cover_image_local_path = image.cover_image?.[0]?.path;
+    let avatar_cloudinary;
+    let cover_image_cloudinary;
+    const session = await mongoose.startSession();
 
-    const data=req.body;
+    try {
+        const username = typeof data.username === "string" ? data.username.trim() : "";
+        const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+        const fullname = typeof data.fullname === "string" ? data.fullname.trim() : "";
+        const password = typeof data.password === "string" ? data.password : "";
 
-    const image =req.files;
-
-if (!data.username) {
-    throw new ApiError(400, "Username is required");
-}
-
-if (!data.email) {
-    throw new ApiError(400, "Email is required");
-}
-
-if (!data.fullname) {
-    throw new ApiError(400, "Fullname is required");
-}
-
-if (!data.password) {
-    throw new ApiError(400, "Password is required");
-}
-
-const user_exist=await User.findOne({
-    $or:[{username:data.username},{email:data.email}]
-})
-
-if(user_exist){
-    throw new ApiError(409,"USER WITH EMAIL OR USERNAME ALREADY EXIST");
-}
-
-    const avatar_local_path = image?.avatar?.[0]?.path;
-    
-    const cover_image_local_path = image?.cover_image?.[0]?.path;
-    
-    if(!avatar_local_path){
-        throw new ApiError(404,"AVATAR FILES IS REQUIRED");
-    }
-    const avatar_cloudinary=await upload_image(avatar_local_path);
-    if(!avatar_cloudinary){
-        throw new ApiError(500,"AVATAR UPLOAD FAILED");
-    }
-    
-    let cover_image_cloudinary=null ;
-    if(cover_image_local_path){
-        cover_image_cloudinary=await upload_image(cover_image_local_path);
-        if(!cover_image_cloudinary){
-           await delete_image(avatar_cloudinary.public_id);
-            throw new ApiError(404,"COVER IMAGE UPLOAD FAILED")
+        if (!username || !email || !fullname || !password) {
+            throw new ApiError(400, "Username, email, full name, and password are required.");
         }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            throw new ApiError(400, "Please provide a valid email address.");
+        }
+        if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_\-#])[A-Za-z\d@$!%*?&_\-#]+$/.test(password)) {
+            throw new ApiError(400, "Password must contain upper and lowercase letters, a number, and a special character.");
+        }
+        if (!avatar_local_path) {
+            throw new ApiError(400, "An avatar image is required.");
+        }
+
+        await session.startTransaction();
+        const user_exist = await User.findOne({$or: [{username}, {email}]}).session(session);
+        if (user_exist) {
+            throw new ApiError(409, "A user with this username or email already exists.");
+        }
+
+        avatar_cloudinary = await upload_image(avatar_local_path);
+        if (!avatar_cloudinary) {
+            throw new ApiError(502, "The avatar image could not be uploaded.");
+        }
+        if (cover_image_local_path) {
+            cover_image_cloudinary = await upload_image(cover_image_local_path);
+            if (!cover_image_cloudinary) {
+                throw new ApiError(502, "The cover image could not be uploaded.");
+            }
+        }
+
+        const [newUser] = await User.create([{
+            username,
+            email,
+            fullname,
+            avatar: avatar_cloudinary.secure_url,
+            cover_image: cover_image_cloudinary?.secure_url,
+            watch_history: data.watch_history,
+            password,
+        }], {session});
+        const response = await User.findById(newUser._id).select("-password -refresh_tokens").session(session);
+        if (!response) throw new ApiError(500, "The account could not be created.");
+
+        await session.commitTransaction();
+        return res.status(201).json(new ApiResponse(201, response, "Account registered successfully."));
+    } catch (error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        if (avatar_cloudinary?.public_id) await delete_image(avatar_cloudinary.public_id).catch(() => {});
+        if (cover_image_cloudinary?.public_id) await delete_image(cover_image_cloudinary.public_id).catch(() => {});
+        remove_local_file(avatar_local_path);
+        remove_local_file(cover_image_local_path);
+        throw error;
+    } finally {
+        await session.endSession();
     }
-
-    const newUser=await User.create({
-        username:data.username,
-        email:data.email,
-        fullname:data.fullname.trim(),
-        avatar:avatar_cloudinary.secure_url,
-        cover_image:cover_image_cloudinary,
-        watch_history:data.watch_history,
-        password:data.password,
-    })
-
-    const response=await User.findById(newUser._id).select("-password -refesh_tokens");
-   if(!response){
-    throw new ApiError(404,"USER CREATION FAILED");
-   }
-    return res.status(200).json(new ApiResponse(200,response,"USER SIGN-IN SUCCESSFULL"));
 })
 
 const login_user =  async_handler(async(req,res)=>{
-    const data=req.body;
-  
-    
-    if( (data.username?.trim() === "" && data.email?.trim() ==="")  || data.password?.trim() === ""){
-        throw new ApiError(404,"INPUT FIELD IS MISSING");
+    const data = req.body || {};
+    const username = is_non_empty_string(data.username) ? data.username.trim() : "";
+    const email = is_non_empty_string(data.email) ? data.email.trim().toLowerCase() : "";
+    const password = is_non_empty_string(data.password) ? data.password.trim() : "";
+
+    if ((!username && !email) || !password) {
+        throw new ApiError(400,"Please provide a username or email and a password.");
+    }
+    if (email && !email_pattern.test(email)) {
+        throw new ApiError(400, "Please provide a valid email address.");
     }
 
     const user_exist=await User.findOne({
-    $or:[{username:data.username?.trim()},{email:data.email?.trim()}]
+    $or:[{username},{email}]
 });
     if(!user_exist){
-        throw new ApiError(409,"INVALID CREDENTIALS");
+        throw new ApiError(401,"Invalid username/email or password.");
     }
 
     const result = await user_exist.isPasswordCorrect(data.password?.trim() );
     if(!result){
-        throw new ApiError(404,"INCORRECT CREDENTIALS");
+        throw new ApiError(401,"Invalid username/email or password.");
     }
 
 
@@ -116,19 +127,22 @@ const login_user =  async_handler(async(req,res)=>{
 
       const response=await User.findById(user_exist._id).select("-password -refresh_tokens");
    if(!response){
-    throw new ApiError(404,"USER CREATION FAILED");
+    throw new ApiError(500,"The user profile could not be loaded.");
    }
     return res.status(200).json(new ApiResponse(200,response,"USER SIGN-IN SUCCESSFULL"));
 
 });
 
 const logout_user = async_handler(async(req,res)=>{
-
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) {
+        throw new ApiError(401, "Your session is invalid or has expired.");
+    }
     const user=await User.findByIdAndUpdate(req?.user?._id,{
         $unset:{refresh_tokens:1}
     },
     {new:true}
 );
+    if (!user) throw new ApiError(404, "User account not found.");
 const options={
     httpOnly:true,
     secure:true,
@@ -143,18 +157,18 @@ res.status(200).clearCookie("Refresh",options).clearCookie("Access_Token",option
 const Refresh_Access_Token = async_handler(async(req,res)=>{
     const token=req.cookies?.Refresh || req.header("Authorization")?.replace("Bearer ", "");
     if(!token){
-        throw new ApiError(404,'INVALID REFRESH TOKEN');
+        throw new ApiError(401,'A refresh token is required.');
     }
 
     const decoded=await jwt.verify(token,process.env.REFRESH_TOKEN_SECRET);
     const user=await User.findById(decoded._id);
 
     if(!user){
-        throw new ApiError(404,'INVALID REFRESH TOKEN');
+        throw new ApiError(401,'The refresh token is invalid or has expired.');
     }
 
     if(token !== user?.refresh_tokens){
-             throw new ApiError(404,'INVALID REFRESH TOKEN');
+             throw new ApiError(401,'The refresh token is invalid or has expired.');
     }
     
     const AT=await user.generate_access_token();
@@ -169,16 +183,20 @@ const Refresh_Access_Token = async_handler(async(req,res)=>{
 })
 
 const change_password = async_handler(async(req,res)=>{
-    const {old_password,new_password}=req.body;
-    if(old_password.trim() === "" || new_password.trim() === ""){
-        throw new ApiError(404,"INCORRECT CREDENTIALS");
+    const {old_password,new_password} = req.body || {};
+    if (!is_non_empty_string(old_password) || !is_non_empty_string(new_password)) {
+        throw new ApiError(400,"Current and new passwords are required.");
     }
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_\-#])[A-Za-z\d@$!%*?&_\-#]+$/.test(new_password)) {
+        throw new ApiError(400, "The new password must contain upper and lowercase letters, a number, and a special character.");
+    }
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
     const user=await User.findById(req.user?._id);
     if(!user){
-        throw new ApiError(404,"USER NOT FOUND");
+        throw new ApiError(404,"User account not found.");
     }
     if(!(await user.isPasswordCorrect(old_password?.trim()))){
-        throw new ApiError(404,"INCORRECT OLD PASSWORD");
+        throw new ApiError(401,"The current password is incorrect.");
     }
 
     user.password=new_password;
@@ -190,22 +208,28 @@ const change_password = async_handler(async(req,res)=>{
 })
 
 const get_loggedin_user = async_handler(async(req,res)=>{
+    if (!req.user) throw new ApiError(401, "Your session is invalid or has expired.");
     res.status(200).json(new ApiResponse(200,req.user,"USER DATA FETCHED"));
 })
 
 const update_user_profile=async_handler(async(req,res)=>{
-    const {username,email,fullname}=req.body;
+    const {username,email,fullname} = req.body || {};
     
     
     let updated={};
 
-    if(username?.trim() && (username?.trim() !== req.user?.username)){
+    if (username !== undefined && !is_non_empty_string(username)) throw new ApiError(400, "Username cannot be empty.");
+    if (email !== undefined && (!is_non_empty_string(email) || !email_pattern.test(email.trim()))) throw new ApiError(400, "Please provide a valid email address.");
+    if (fullname !== undefined && !is_non_empty_string(fullname)) throw new ApiError(400, "Full name cannot be empty.");
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
+
+    if(username?.trim() && (username.trim() !== req.user?.username)){
         updated.username=username.trim();
     }
 
     
-    if(email?.trim() && (email?.trim() !== req.user?.email)){
-        updated.email=email.trim();
+    if(email?.trim() && (email.trim().toLowerCase() !== req.user?.email)){
+        updated.email=email.trim().toLowerCase();
     }
     
     if(fullname?.trim() && (fullname?.trim() !== req.user?.fullname)){
@@ -213,120 +237,98 @@ const update_user_profile=async_handler(async(req,res)=>{
     }
 
     if(Object.keys(updated).length === 0){
-        throw new ApiError(200,"NO CHANGE IN THE FIELDS");
+        throw new ApiError(400,"Please provide at least one changed profile field.");
     }
 
     
-    const user=await User.findByIdAndUpdate(req.user._id,
-        {
-            $set:updated
-        },
-        {
-            returnDocument:'after',
-            runValidators:true,
-        }
-    ).select("-password -refresh_tokens");
-    if(!user){
-        throw new ApiError(404,"USER WITH THESE DETAILS ALREADY EXIST");
-    }
+    const session = await mongoose.startSession();
+    try {
+        await session.startTransaction();
+        const user=await User.findByIdAndUpdate(req.user._id,
+            {$set:updated},
+            {returnDocument:'after', runValidators:true, session}
+        ).select("-password -refresh_tokens").session(session);
+        if(!user) throw new ApiError(404,"User account not found.");
 
-    res.status(200).json(new ApiResponse(200,user,`INFO CHANGES SUCCESSFULLY`));
+        await session.commitTransaction();
+        res.status(200).json(new ApiResponse(200,user,"Profile updated successfully."));
+    } catch (error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        throw error;
+    } finally {
+        await session.endSession();
+    }
 })
 
 const update_user_avatar=async_handler(async(req,res)=>{
-
-    if(req.file?.path === ""){
-        throw new ApiError(400, "Avatar file is required");
-    }
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
+    if (!is_non_empty_string(req.file?.path)) throw new ApiError(400, "An avatar image is required.");
 
     const new_image = await upload_image(req.file?.path);
     
-    if(!new_image){
-        throw new ApiError(404,"CLOUDINARY PICTURE UPLOAD FAILED");
+    if(!new_image) throw new ApiError(502,"The avatar image could not be uploaded.");
+
+    const session = await mongoose.startSession();
+    try {
+        await session.startTransaction();
+        const user=await User.findByIdAndUpdate(req.user?._id,
+            {$set:{avatar:new_image.secure_url}},
+            {returnDocument:'after', runValidators:true, session}
+        ).select("-password -refresh_tokens").session(session);
+        if(!user) throw new ApiError(404,"User account not found.");
+
+        await session.commitTransaction();
+        const old_public_id = await extract_id(req.user.avatar);
+        if (old_public_id) await delete_image(old_public_id);
+        res.status(200).json(new ApiResponse(200,user,"Avatar updated successfully."));
+    } catch (error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        await delete_image(new_image.public_id).catch(() => {});
+        throw error;
+    } finally {
+        await session.endSession();
     }
-
-    if(req.user?.avatar){
-    const public_id=await extract_id(req.user?.avatar);
-    if(!public_id){
-        await delete_image(new_image.public_id)
-        throw new ApiError(500,`AVATAR FAILED TO CHANGED`);
-    }
-    await delete_image(public_id);
-}
-
-
-    
-
-    const user=await User.findByIdAndUpdate(req.user?._id,
-        {$set:
-            {
-                avatar:new_image.url
-            }
-        },
-        {
-              returnDocument:'after',
-            runValidators:true,
-        }
-    ).select("-password -refresh_tokens")
-
-    if(!user){
-        await delete_image(new_image.public_id);
-        throw new ApiError(404,`CANNOT UPDATE AVATAR`);
-    }
-    res.status(200).json(new ApiResponse(200,user,`AVATAR UPDATED SUCCESSFULLY`));
 
 });
 
 const update_user_profile_image =async_handler(async(req,res)=>{
-
-    if(req.file?.path === ""){
-        throw new ApiError(400, "Cover Image file is required");
-    }
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
+    if (!is_non_empty_string(req.file?.path)) throw new ApiError(400, "A cover image is required.");
 
     const new_image = await upload_image(req.file?.path);
     
-    if(!new_image){
-        throw new ApiError(404,"CLOUDINARY PICTURE UPLOAD FAILED");
+    if(!new_image) throw new ApiError(502,"The cover image could not be uploaded.");
+
+    const session = await mongoose.startSession();
+    try {
+        await session.startTransaction();
+        const user=await User.findByIdAndUpdate(req.user?._id,
+            {$set:{cover_image:new_image.secure_url}},
+            {returnDocument:'after', runValidators:true, session}
+        ).select("-password -refresh_tokens").session(session);
+        if(!user) throw new ApiError(404,"User account not found.");
+
+        await session.commitTransaction();
+        const old_public_id = await extract_id(req.user.cover_image);
+        if (old_public_id) await delete_image(old_public_id);
+        res.status(200).json(new ApiResponse(200,user,"Cover image updated successfully."));
+    } catch (error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        await delete_image(new_image.public_id).catch(() => {});
+        throw error;
+    } finally {
+        await session.endSession();
     }
-
-   if(req.user?.cover_image){
-    const public_id=await extract_id(req.user?.cover_image);
-    if(!public_id){
-        await delete_image(new_image.public_id);
-        throw new ApiError(500,`Cover Image FAILED TO CHANGED`);
-        
-    }
-    await delete_image(public_id);
-}
-
-
-
-    const user=await User.findByIdAndUpdate(req.user?._id,
-        {$set:
-            {
-              cover_image:new_image.url
-            }
-        },
-        {
-              returnDocument:'after',
-            runValidators:true,
-        }
-    ).select("-password -refresh_tokens");
-
-    if(!user){
-        await delete_image(new_image.public_id);
-        throw new ApiError(404,`CANNOT UPDATE COVER IMAGE`);
-    }
-    res.status(200).json(new ApiResponse(200,user,`COVER IMAGE UPDATED SUCCESSFULLY`));
 
 });
 
 const get_channel_profile=async_handler(async(req,res)=>{
     const {username}=req.params;
     
-    if(!username?.trim()){
-        throw new ApiError(400,`username is missing`);
+    if(!is_non_empty_string(username)){
+        throw new ApiError(400,"A channel username is required.");
     }
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
 
     const channel=await User.aggregate([
         {
@@ -379,7 +381,7 @@ const get_channel_profile=async_handler(async(req,res)=>{
     ]);
 
     if(!channel?.length){
-        throw new ApiError(400,`no channel found`);
+        throw new ApiError(404,"Channel not found.");
     }
 
     res.status(200).json(new ApiResponse(200,channel[0],`Channel found successfully`));
@@ -387,6 +389,7 @@ const get_channel_profile=async_handler(async(req,res)=>{
 })
 
 const get_watch_history=async_handler(async(req,res)=>{
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
     const history=await User.aggregate([
         {
             $match:{
@@ -395,7 +398,7 @@ const get_watch_history=async_handler(async(req,res)=>{
         },
         {
             $lookup:{
-                from:"vidoes",
+                from:"videos",
                 localField:"watch_history",
                 foreignField:"_id",
                 as:"vidoes",
@@ -431,17 +434,18 @@ const get_watch_history=async_handler(async(req,res)=>{
 
             ])
         
-            res.status(200).json(new ApiResponse(200,history.vidoes,"watch history send successfully"))
+            res.status(200).json(new ApiResponse(200,history[0]?.vidoes || [],"Watch history retrieved successfully."))
 })
 
 const add_video_to_history=async_handler(async(req,res)=>{
     const {video_id}=req.params;
-    if(!video_id || !video_id.trim()){
-        throw new ApiError(404,`Enter video id`);
+    if(!is_non_empty_string(video_id) || !mongoose.isValidObjectId(video_id)){
+        throw new ApiError(400,"Please provide a valid video ID.");
     }
+    if (!req.user?._id || !mongoose.isValidObjectId(req.user._id)) throw new ApiError(401, "Your session is invalid or has expired.");
     const video=await Video.findById(video_id);
     if(!video){
-        throw new ApiError(404,`Video not found`);
+        throw new ApiError(404,"Video not found.");
     }
     const response=await User.findByIdAndUpdate(req.user?._id,
         {
@@ -451,7 +455,7 @@ const add_video_to_history=async_handler(async(req,res)=>{
         }
     )
     if(!response){
-        throw new ApiError(404,`Cannot Add video to watch history`);
+        throw new ApiError(404,"User account not found.");
     }
     
             res.status(200).json(new ApiResponse(200,{},"watch history updated successfully"))

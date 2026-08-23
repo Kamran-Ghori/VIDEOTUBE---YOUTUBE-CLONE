@@ -11,19 +11,27 @@ cloudinary.config({
 const upload_image = async (image)=>{
     try{
         if(!image){
-            console.log("NO IMAGE FOUND");
             return null;
         }else{
             const upload=await cloudinary.uploader.upload(image, {resource_type:"auto"});
-            fs.unlinkSync(image);
+            remove_local_file(image);
             return upload;
         }
-        ;
     }catch(error){
-        fs.unlinkSync(image);
+        remove_local_file(image);
         return null;
     }
 }
+
+const remove_local_file = (file_path) => {
+    if (!file_path || !fs.existsSync(file_path)) return;
+
+    try {
+        fs.unlinkSync(file_path);
+    } catch (error) {
+        console.error(`Unable to remove local file: ${file_path}`, error);
+    }
+};
 
 const extract_id = async(url)=>{
     if (!url || typeof url !== "string") return null;
@@ -44,9 +52,9 @@ const delete_image = async(public_id,type='image')=>{
         const response=await cloudinary.uploader.destroy(public_id,{resource_type:type});
         return response;
     }catch(error){
-        throw new ApiError(404,"DELETETION FAILED");
+        throw new ApiError(502,"Unable to remove the image from Cloudinary.");
     }
 }
 
 
-export  {upload_image,delete_image,extract_id};
+export  {upload_image,delete_image,extract_id,remove_local_file};

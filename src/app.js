@@ -26,6 +26,8 @@ import router_tweet from "./routes/tweet.route.js"
 import router_likes from "./routes/like.route.js"
 import router_dashboard from "./routes/dashboard.route.js"
 import router_health from "./routes/health.route.js";
+import ApiError from "./utilis/api_error.js";
+import errorHandler from "./middlewares/error.middleware.js";
 
 app.use("/users",router_user);
 
@@ -44,5 +46,11 @@ app.use("/likes",router_likes);
 app.use("/dashboard",router_dashboard);
 
 app.use("/health",router_health);
+
+app.use((req, res, next) => {
+    next(new ApiError(404, `Route ${req.method} ${req.originalUrl} not found.`));
+});
+
+app.use(errorHandler);
 
 

@@ -3,13 +3,12 @@ import { User } from "../models/user.model.js";
 import ApiError from "../utilis/api_error.js";
 import mongoose from "mongoose";
 import ApiResponse from "../utilis/api_response.js";
+import { require_object_id } from "../utilis/validation.js";
 
 
 const getchannelstats=async_handler(async(req,res)=>{
     const {channel_id} = req.params;
-    if(!channel_id || !channel_id.trim()){
-        throw new ApiError(404,`Enter a channel id`);
-    }
+    require_object_id(channel_id, "channel ID");
     const stats=await User.aggregate([
         {
             $match:{
@@ -59,9 +58,7 @@ const getchannelstats=async_handler(async(req,res)=>{
 
 const getChannelVideo=async_handler(async(req,res)=>{
       const {channel_id} = req.params;
-    if(!channel_id || !channel_id.trim()){
-        throw new ApiError(404,`Enter a channel id`);
-    }
+        require_object_id(channel_id, "channel ID");
     
     const {sortBy="recent" }=req.query;
     

@@ -4,13 +4,12 @@ import mongoose from "mongoose";
 import ApiError from "../utilis/api_error.js";
 import ApiResponse from "../utilis/api_response.js";
 import { User } from "../models/user.model.js";
+import { require_authenticated_user, require_object_id } from "../utilis/validation.js";
 const toggleSubscription = async_handler(async(req,res)=>{
 
    const {channel_id}=req.params;
-
-   if(!channel_id || !channel_id.trim()){
-    throw new ApiError(404,`Enter a channel id`);
-   }
+    require_object_id(channel_id, "channel ID");
+    require_authenticated_user(req);
    const find_channel=await User.findById(channel_id);
 
       if (!find_channel) {
@@ -56,9 +55,7 @@ return;
 
 const getUserChannelSubscribers=async_handler(async(req,res)=>{
     const {channel_id}=req.params;
-    if(!channel_id || !channel_id.trim()){
-        throw new ApiError(400,`Enter channel id`);
-    }
+    require_object_id(channel_id, "channel ID");
     const response=await Subscription.find(
         {
             channel:new mongoose.Types.ObjectId(channel_id)
@@ -73,7 +70,7 @@ const getUserChannelSubscribers=async_handler(async(req,res)=>{
 
 
 const getSubscribedChannels=async_handler(async(req,res)=>{     
-    
+    require_authenticated_user(req);
     const response=await Subscription.find(
         {
             subscribers:new mongoose.Types.ObjectId(req.user?._id)
